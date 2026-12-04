@@ -29,6 +29,39 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew :TMessagesProj_AppStandalone:assembleAfatDebug -POWPENGRAM_BUILD=0 --no-daemon -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g"
+      - name: Record APK security review evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p audit
+          AAPT="$ANDROID_HOME/build-tools/36.0.0/aapt"
+          APKSIGNER="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          test -x "$AAPT"
+          test -x "$APKSIGNER"
+          git rev-parse HEAD > audit/source-commit.txt
+          git submodule status --recursive > audit/submodules.txt
+          count=0
+          while IFS= read -r -d '' apk; do
+            count=$((count + 1))
+            report="audit/apk-$count"
+            mkdir -p "$report"
+            printf '%s\n' "$apk" > "$report/path.txt"
+            sha256sum "$apk" > "$report/SHA256SUMS"
+            "$APKSIGNER" verify --verbose --print-certs "$apk" > "$report/signature.txt"
+            "$AAPT" dump badging "$apk" > "$report/badging.txt"
+            "$AAPT" dump permissions "$apk" > "$report/permissions.txt"
+            "$AAPT" dump xmltree "$apk" AndroidManifest.xml > "$report/manifest.txt"
+            unzip -Z1 "$apk" > "$report/contents.txt"
+          done < <(find TMessagesProj_AppStandalone/build/outputs/apk -type f -name app.apk -print0)
+          test "$count" -gt 0
+      - name: Record runtime dependency inventory
+        shell: bash
+        run: ./gradlew :TMessagesProj_AppStandalone:dependencies --configuration afatDebugRuntimeClasspath -POWPENGRAM_BUILD=0 --no-daemon > audit/runtime-dependencies.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RuiGram-Android-security-evidence
+          path: audit/
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: RuiGram-Android-test
