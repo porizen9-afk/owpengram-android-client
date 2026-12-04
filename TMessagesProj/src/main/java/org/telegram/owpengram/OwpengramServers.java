@@ -352,25 +352,19 @@ public class OwpengramServers {
     }
 
     public static void applyServerToAccount(OwpengramServer server, int accountNum, boolean resetKeys) {
-        if (server == null) return;
-        final String key;
-        final long fingerprint;
-        if (server.isTelegram) {
-            key = TELEGRAM_RSA_KEY;
-            fingerprint = TELEGRAM_RSA_FINGERPRINT;
-        } else if (server.rsaPublicKey != null && !server.rsaPublicKey.isEmpty()) {
-            // Custom server with its own RSA key. Pass fingerprint 0 so the native
-            // layer derives it from the PEM (we can't compute it in Java).
-            key = server.rsaPublicKey;
-            fingerprint = (server.rsaKeyFingerprint != 0) ? server.rsaKeyFingerprint : 0;
-        } else {
-            // No key provided -> shared default owpengram key (fingerprint known).
-            key = OWPENGRAM_RSA_KEY;
-            fingerprint = OWPENGRAM_RSA_FINGERPRINT;
+        // Private RuiGram sessions require an explicit server-specific RSA key.
+        // Never silently fall back to the original project's shared key.
+        if (server == null || server.isOfficial || server.isTelegram || server.multiDc
+                || TextUtils.isEmpty(server.host) || server.port < 1 || server.port > 65535
+                || TextUtils.isEmpty(server.rsaPublicKey)
+                || OWPENGRAM_RSA_KEY.equals(server.rsaPublicKey.trim())
+                || TELEGRAM_RSA_KEY.equals(server.rsaPublicKey.trim())) {
+            FileLog.e("RuiGram: refusing unsupported or incomplete private-server configuration");
+            return;
         }
-        int mainDc = server.mainDcId > 0
-                ? server.mainDcId
-                : (server.isTelegram ? 2 : 1);
+        final String key = server.rsaPublicKey;
+        final long fingerprint = 0;
+        int mainDc = server.mainDcId > 0 ? server.mainDcId : 1;
         ConnectionsManager.native_applyServerConfig(
                 accountNum,
                 server.host,
