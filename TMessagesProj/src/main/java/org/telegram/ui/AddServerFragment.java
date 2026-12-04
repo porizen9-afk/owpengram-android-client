@@ -398,6 +398,16 @@ public class AddServerFragment extends BaseFragment {
             return;
         }
 
+        if (multiDcEnabled) {
+            showFieldError(addressField, "RuiGram requires a private single-server configuration");
+            return;
+        }
+        String privateKey = rsaField.getText().toString().trim();
+        if (!privateKey.startsWith("-----BEGIN RSA PUBLIC KEY-----") || !privateKey.endsWith("-----END RSA PUBLIC KEY-----")) {
+            showFieldError(rsaField, "Enter the server's RSA public key and verify it with the server administrator");
+            return;
+        }
+
         // Reuse editingServer as the object we mutate even when it's just a
         // link-prefilled, id-less server -- addCustomServer() below mints the
         // id itself. Only an actual existing (has-id) server goes through
