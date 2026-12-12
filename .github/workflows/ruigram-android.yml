@@ -1,0 +1,51 @@
+name: RuiGram Android development build
+on:
+  push:
+    branches: ['ruigram/integration']
+    paths: ['.github/workflows/ruigram-android.yml', 'TMessagesProj/**', 'TMessagesProj_AppStandalone/**', 'gradle.properties']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ruigram-android-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android SDK components
+        run: |
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018"
+          printf 'sdk.dir=%s\n' "$ANDROID_HOME" > local.properties
+      - name: Generate disposable development signing key
+        run: |
+          mkdir -p TMessagesProj/config
+          rm -f TMessagesProj/config/release.keystore
+          keytool -genkeypair -keystore TMessagesProj/config/release.keystore -storetype JKS -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 365 -dname "CN=RuiGram Development"
+      - name: Build development APK
+        run: |
+          chmod +x gradlew
+          ./gradlew :TMessagesProj_AppStandalone:assembleAfatDebug --no-daemon -POWPENGRAM_BUILD=0 -PAPP_PACKAGE=com.ruigram.messenger.dev -PRELEASE_STORE_PASSWORD=android -PRELEASE_KEY_PASSWORD=android -PRELEASE_KEY_ALIAS=androiddebugkey '-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g' --max-workers=2
+      - name: Verify and package APK
+        run: |
+          mkdir -p dist
+          apk="$(find TMessagesProj_AppStandalone/build/outputs/apk -type f -name '*.apk' -print -quit)"
+          test -n "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
+          cp "$apk" dist/RuiGram-dev.apk
+          (cd dist && sha256sum RuiGram-dev.apk > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RuiGram-Android-dev
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
