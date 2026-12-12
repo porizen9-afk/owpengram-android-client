@@ -13,6 +13,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -24,6 +25,8 @@ jobs:
           "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
       - name: Generate ephemeral test signing key
         run: |
+          mkdir -p TMessagesProj/config
+          rm -f TMessagesProj/config/release.keystore
           keytool -genkeypair -keystore TMessagesProj/config/release.keystore -storepass android -keypass android -alias androidkey -keyalg RSA -keysize 2048 -validity 365 -dname "CN=RuiGram Test"
       - name: Build standalone test APK
         run: |
@@ -49,6 +52,7 @@ jobs:
             sha256sum "$apk" > "$report/SHA256SUMS"
             "$APKSIGNER" verify --verbose --print-certs "$apk" > "$report/signature.txt"
             "$AAPT" dump badging "$apk" > "$report/badging.txt"
+            grep -q "^package: name='com.ruigram.messenger'" "$report/badging.txt"
             "$AAPT" dump permissions "$apk" > "$report/permissions.txt"
             "$AAPT" dump xmltree "$apk" AndroidManifest.xml > "$report/manifest.txt"
             unzip -Z1 "$apk" > "$report/contents.txt"
