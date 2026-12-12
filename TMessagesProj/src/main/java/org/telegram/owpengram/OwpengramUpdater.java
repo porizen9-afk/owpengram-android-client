@@ -20,30 +20,18 @@ import java.nio.charset.StandardCharsets;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/**
- * Finds out whether a newer OwpenGram release is published on GitHub, the same
- * source the desktop client's updater reads, and hands it to the stock update
- * dialog as an ordinary help.appUpdate.
- *
- * It asks GitHub rather than a server on purpose: help.getAppUpdate goes to
- * whichever server the active account lives on, and for a Telegram account that
- * is Telegram itself, which would offer its own app instead of ours.
- *
- * Releases are tagged O1, O2, ...; the running build knows its own number
- * (OWPENGRAM_BUILD, given to the build script for every release; 0 = a local
- * dev build, which never checks).
- */
+/** Advisory only. Installation and signature continuity are enforced by Android. */
 public final class OwpengramUpdater {
 
-    private static final String LATEST_RELEASE_URL = "https://api.github.com/repos/owpengram/owpengram-android-client/releases/latest";
+    private static final String LATEST_RELEASE_URL = "https://api.github.com/repos/porizen9-afk/owpengram-android-client/releases/latest";
     private static final long CHECK_INTERVAL_MS = 12L * 60 * 60 * 1000;
     private static final long PROMPT_INTERVAL_MS = 24L * 60 * 60 * 1000;
     private static final int MAX_RESPONSE_BYTES = 512 * 1024;
     private static final int MAX_NOTES_CHARS = 4000;
-    // O10, and minor releases O10.1, O10.2, ...
-    private static final Pattern TAG = Pattern.compile("^[Oo](\\d+)(?:\\.(\\d{1,3}))?$");
+    // R10, and minor releases R10.1, R10.2, ...
+    private static final Pattern TAG = Pattern.compile("^R([1-9]\\d{0,5})(?:\\.(\\d{1,3}))?$");
 
-    private static final String PREFS = "owpengram_updater";
+    private static final String PREFS = "ruigram_updater";
     private static final String KEY_LAST_CHECK = "last_check";
     private static final String KEY_PROMPTED_TAG = "prompted_tag";
     private static final String KEY_PROMPTED_AT = "prompted_at";
@@ -67,6 +55,10 @@ public final class OwpengramUpdater {
     }
 
     public static void check(boolean force, Callback callback) {
+        if (!enabled()) {
+            AndroidUtilities.runOnUIThread(() -> callback.onResult(null, false));
+            return;
+        }
         final SharedPreferences prefs = ApplicationLoader.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         final long now = System.currentTimeMillis();
         if (!force && Math.abs(now - prefs.getLong(KEY_LAST_CHECK, 0)) < CHECK_INTERVAL_MS) {
@@ -120,10 +112,11 @@ public final class OwpengramUpdater {
     private static TLRPC.TL_help_appUpdate fetchNewerRelease() throws Exception {
         final HttpURLConnection connection = (HttpURLConnection) new URL(LATEST_RELEASE_URL).openConnection();
         try {
+            connection.setInstanceFollowRedirects(false);
             connection.setConnectTimeout(10_000);
             connection.setReadTimeout(15_000);
             connection.setRequestProperty("Accept", "application/vnd.github+json");
-            connection.setRequestProperty("User-Agent", "OwpenGram-Android/" + BuildVars.owpengramBuildLabel(BuildVars.OWPENGRAM_BUILD));
+            connection.setRequestProperty("User-Agent", "RuiGram-Android/" + BuildVars.owpengramBuildLabel(BuildVars.OWPENGRAM_BUILD));
             if (connection.getResponseCode() != HttpURLConnection.HTTP_OK) {
                 throw new IllegalStateException("GitHub answered " + connection.getResponseCode());
             }
@@ -159,7 +152,7 @@ public final class OwpengramUpdater {
         if (!matcher.matches()) {
             return null;
         }
-        // O10 -> 10000, O10.1 -> 10001: see BuildVars.OWPENGRAM_BUILD
+        // R10 -> 10000, R10.1 -> 10001: see BuildVars.OWPENGRAM_BUILD
         final int build = BuildVars.owpengramBuildCode(
                 Integer.parseInt(matcher.group(1)),
                 matcher.group(2) == null ? 0 : Integer.parseInt(matcher.group(2)));
@@ -167,27 +160,26 @@ public final class OwpengramUpdater {
             return null;
         }
 
-        String url = null;
+        String url = "https://github.com/porizen9-afk/owpengram-android-client/releases/download/"
+                + tag + "/RuiGram-Android.apk";
         final JSONArray assets = release.optJSONArray("assets");
+        boolean published = false;
         for (int i = 0; assets != null && i < assets.length(); i++) {
             final JSONObject asset = assets.optJSONObject(i);
-            if (asset != null && asset.optString("name", "").toLowerCase().endsWith(".apk")) {
-                url = asset.optString("browser_download_url", null);
+            if (asset != null && "RuiGram-Android.apk".equals(asset.optString("name"))
+                    && "uploaded".equals(asset.optString("state"))
+                    && url.equals(asset.optString("browser_download_url"))) {
+                published = true;
                 break;
             }
         }
-        if (url == null || url.isEmpty()) {
-            // no APK attached yet: send the person to the release page instead
-            url = release.optString("html_url", null);
-        }
-        if (url == null || !url.startsWith("https://")) {
+        if (!published) {
             return null;
         }
 
         final TLRPC.TL_help_appUpdate update = new TLRPC.TL_help_appUpdate();
         update.id = build;
-        // shown as "Version O8" in the dialog: built from the release number, not copied from the tag text
-        update.version = "O" + BuildVars.owpengramBuildLabel(build);
+        update.version = tag;
         update.text = notes(release.optString("body", ""));
         update.url = url;
         update.flags |= 4; // url

@@ -1,10 +1,13 @@
 name: RuiGram Android test APK
 on:
   push:
-    branches: [ruigram-development]
+    branches: [ruigram-development, ruigram/integration, ruigram/release-integration]
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: ruigram-android-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -13,6 +16,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
+          fetch-depth: 1
           persist-credentials: false
       - uses: actions/setup-java@v4
         with:
@@ -57,7 +61,11 @@ jobs:
             "$AAPT" dump xmltree "$apk" AndroidManifest.xml > "$report/manifest.txt"
             unzip -Z1 "$apk" > "$report/contents.txt"
           done < <(find TMessagesProj_AppStandalone/build/outputs/apk -type f -name app.apk -print0)
-          test "$count" -gt 0
+          test "$count" -eq 1
+          mkdir -p dist
+          cp "$(cat audit/apk-1/path.txt)" dist/RuiGram-Android.apk
+          (cd dist && sha256sum RuiGram-Android.apk > SHA256SUMS)
+          cp audit/source-commit.txt dist/
       - name: Record runtime dependency inventory
         shell: bash
         run: ./gradlew :TMessagesProj_AppStandalone:dependencies --configuration afatDebugRuntimeClasspath -POWPENGRAM_BUILD=0 --no-daemon > audit/runtime-dependencies.txt
@@ -68,6 +76,6 @@ jobs:
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: RuiGram-Android-test
-          path: TMessagesProj_AppStandalone/build/outputs/apk/**/app.apk
+          name: RuiGram-Android-test-${{ github.run_number }}
+          path: dist/
           if-no-files-found: error
