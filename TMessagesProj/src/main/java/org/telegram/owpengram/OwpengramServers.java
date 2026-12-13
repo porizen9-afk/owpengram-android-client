@@ -338,15 +338,39 @@ public class OwpengramServers {
 
     // --- DC application ---
 
-    /**
-     * Applies the selected server to the given account, atomically on the network
-     * thread. Mirrors desktop ApplyServerToDcOptions + RestoreServerToAccount:
-     *   - Telegram:       restore real Telegram DC 1-5, unlock, Telegram RSA key
-     *   - Single-server:  map DC 1-5 all to one host:port, lock, server RSA key
-     *
-     * resetKeys=true clears auth keys (user picked a NEW server -> force re-handshake);
-     * resetKeys=false keeps them (startup restore -> reuse the existing session).
-     */
+    public static boolean validServerPublicKey(String value) {
+        if (value == null || value.length() > 2048) return false;
+        String pem = value.trim();
+        String begin = "-----BEGIN RSA PUBLIC KEY-----";
+        String end = "-----END RSA PUBLIC KEY-----";
+        if (!pem.startsWith(begin) || !pem.endsWith(end)) return false;
+        try {
+            String body = pem.substring(begin.length(), pem.length() - end.length()).replaceAll("\\s", "");
+            byte[] pkcs1 = android.util.Base64.decode(body, android.util.Base64.DEFAULT);
+            if (pkcs1.length < 256 || pkcs1.length > 1024) return false;
+            String canonical = android.util.Base64.encodeToString(pkcs1, android.util.Base64.NO_WRAP);
+            if (!canonical.equals(body) || OWPENGRAM_RSA_KEY.replaceAll("\\s", "").contains(canonical)
+                    || TELEGRAM_RSA_KEY.replaceAll("\\s", "").contains(canonical)) return false;
+            // Android KeyFactory expects SubjectPublicKeyInfo, RuiGram supplies PKCS#1.
+            byte[] rsaAlgorithm = {0x30, 0x0d, 6, 9, 0x2a, (byte)0x86, 0x48, (byte)0x86,
+                    (byte)0xf7, 0x0d, 1, 1, 1, 5, 0};
+            byte[] spki = java.nio.ByteBuffer.allocate(pkcs1.length + 24)
+                    .putShort((short)0x3082).putShort((short)(pkcs1.length + 20)).put(rsaAlgorithm)
+                    .putShort((short)0x0382).putShort((short)(pkcs1.length + 1)).put((byte)0).put(pkcs1).array();
+            java.security.interfaces.RSAPublicKey key = (java.security.interfaces.RSAPublicKey)
+                    java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(spki));
+            return key.getModulus().bitLength() == 2048 && java.util.Arrays.equals(spki, key.getEncoded());
+        } catch (IllegalArgumentException | java.security.GeneralSecurityException e) {
+            return false;
+        }
+    }
+
+    public static boolean canJoin(OwpengramServer server) {
+        return server != null && !server.isOfficial && !server.isTelegram && !server.multiDc
+                && !TextUtils.isEmpty(server.host) && server.port > 0 && server.port <= 65535
+                && validServerPublicKey(server.rsaPublicKey);
+    }
+
     public static void applyServerToAccount(OwpengramServer server, int accountNum) {
         applyServerToAccount(server, accountNum, true);
     }
@@ -354,11 +378,7 @@ public class OwpengramServers {
     public static void applyServerToAccount(OwpengramServer server, int accountNum, boolean resetKeys) {
         // Private RuiGram sessions require an explicit server-specific RSA key.
         // Never silently fall back to the original project's shared key.
-        if (server == null || server.isOfficial || server.isTelegram || server.multiDc
-                || TextUtils.isEmpty(server.host) || server.port < 1 || server.port > 65535
-                || TextUtils.isEmpty(server.rsaPublicKey)
-                || OWPENGRAM_RSA_KEY.equals(server.rsaPublicKey.trim())
-                || TELEGRAM_RSA_KEY.equals(server.rsaPublicKey.trim())) {
+        if (!canJoin(server)) {
             FileLog.e("RuiGram: refusing unsupported or incomplete private-server configuration");
             return;
         }

@@ -69,6 +69,7 @@ public class AddServerFragment extends BaseFragment {
 
     // Suppresses re-fetching for an address we already have a result for.
     private String lastFetchedAddress = "";
+    private String discoveredKey;
     // In-flight requests, cancelled whenever a newer fetch starts -- avoids
     // burning the (parallel, but still finite) thread pool on a request for
     // an address the user has already moved past (e.g. mid-typed port).
@@ -154,6 +155,12 @@ public class AddServerFragment extends BaseFragment {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
             @Override public void afterTextChanged(Editable s) {
+                if (discoveredKey != null && discoveredKey.equals(rsaField.getText().toString())) {
+                    rsaField.setText("");
+                }
+                discoveredKey = null;
+                lastFetchedAddress = "";
+                addressSpinner.setVisibility(View.GONE);
                 addressField.removeCallbacks(fetchDebounceRunnable);
                 addressField.postDelayed(fetchDebounceRunnable, FETCH_DEBOUNCE_MS);
             }
@@ -265,7 +272,7 @@ public class AddServerFragment extends BaseFragment {
         } catch (NumberFormatException e) {
             return;
         }
-        if (host.isEmpty() || port <= 0) {
+        if (host.isEmpty() || port <= 0 || port > 65535) {
             return;
         }
         lastFetchedAddress = address;
@@ -278,14 +285,14 @@ public class AddServerFragment extends BaseFragment {
         }
         addressSpinner.setVisibility(View.VISIBLE);
         currentInfoFetch = OwpengramServers.fetchServerInfo(host, port, result -> {
+            if (!lastFetchedAddress.equals(address)) return;
             addressSpinner.setVisibility(View.GONE);
-            if (result == null || !lastFetchedAddress.equals(address)) {
-                return;
-            }
-            // Always overwrite -- the server is the source of truth once it
-            // answers, even if the user had typed/pasted something already.
-            if (result.rsaPublicKeyPem != null && !result.rsaPublicKeyPem.isEmpty()) {
-                rsaField.setText(result.rsaPublicKeyPem);
+            if (result == null) return;
+            // Discovery must never replace a key supplied by the user or a saved pin.
+            if (rsaField.getText().toString().trim().isEmpty()
+                    && OwpengramServers.validServerPublicKey(result.rsaPublicKeyPem)) {
+                discoveredKey = result.rsaPublicKeyPem.trim();
+                rsaField.setText(discoveredKey);
             }
             if (result.dcId > 0) {
                 mainDcField.setText(String.valueOf(result.dcId));
@@ -402,8 +409,9 @@ public class AddServerFragment extends BaseFragment {
             showFieldError(addressField, "RuiGram requires a private single-server configuration");
             return;
         }
-        String privateKey = rsaField.getText().toString().trim();
-        if (!privateKey.startsWith("-----BEGIN RSA PUBLIC KEY-----") || !privateKey.endsWith("-----END RSA PUBLIC KEY-----")) {
+        String publicKey = rsaField.getText().toString().trim();
+        if (!OwpengramServers.validServerPublicKey(publicKey)) {
+            if (!advancedExpanded) toggleAdvanced();
             showFieldError(rsaField, "Enter the server's RSA public key and verify it with the server administrator");
             return;
         }
@@ -429,7 +437,7 @@ public class AddServerFragment extends BaseFragment {
         server.host        = host;
         server.port        = port;
         server.description = descField.getText().toString().trim();
-        server.rsaPublicKey = rsaField.getText().toString().trim();
+        server.rsaPublicKey = publicKey;
         server.multiDc     = multiDcEnabled;
         server.mainDcId    = mainDc;
         if (fetchedLogoPath != null) {

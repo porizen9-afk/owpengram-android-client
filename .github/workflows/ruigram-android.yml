@@ -1,7 +1,7 @@
 name: RuiGram Android test APK
 on:
   push:
-    branches: [ruigram-development, ruigram/integration, ruigram/release-integration]
+    branches: [ruigram-development, ruigram/integration, ruigram/release-integration, ruigram/continuation]
   workflow_dispatch:
 permissions:
   contents: read

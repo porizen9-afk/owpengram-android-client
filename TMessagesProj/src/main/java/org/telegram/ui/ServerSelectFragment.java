@@ -294,6 +294,13 @@ public class ServerSelectFragment extends BaseFragment {
         if (getParentActivity() == null) return;
         final int targetAccount = (loginAccount >= 0) ? loginAccount : currentAccount;
 
+        if (!OwpengramServers.canJoin(server)) {
+            showDialog(new AlertDialog.Builder(getParentActivity())
+                    .setTitle("RuiGram")
+                    .setMessage("Check the server address and RSA public key before connecting.")
+                    .setPositiveButton("OK", null).create());
+            return;
+        }
         OwpengramServers.setServerForAccount(server.id, targetAccount);
         OwpengramServers.applyServerToAccount(server, targetAccount); // resetKeys=true
         ConnectionsManager.getInstance(targetAccount).resumeNetworkMaybe();
