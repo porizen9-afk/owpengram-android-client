@@ -3,8 +3,8 @@ package org.telegram.messenger;
 import android.content.Context;
 import android.content.SharedPreferences;
 
-
-
+import org.telegram.owpengram.OwpengramServer;
+import org.telegram.owpengram.OwpengramServers;
 import org.telegram.tgnet.SerializedData;
 import org.telegram.tgnet.TLRPC;
 
@@ -12,10 +12,31 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 
 public class AuthTokensHelper {
+    private static final String SCOPED_FILE = "ruigram_server_tokens";
+    private static final int LIMIT = 20;
 
-    public static ArrayList<TLRPC.TL_auth_loggedOut> getSavedLogOutTokens() {
-        SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences("saved_tokens", Context.MODE_PRIVATE);
-        int count = preferences.getInt("count", 0);
+    // Legacy tokens have no trustworthy origin. Only use tokens stored for this
+    // exact endpoint and pinned public key, even if an account slot is reused.
+    public static String scope(int account) {
+        OwpengramServer server = OwpengramServers.getServerForAccount(account);
+        if (server == null || server.isTelegram || server.host == null ||
+                server.rsaPublicKey == null || server.rsaPublicKey.trim().isEmpty()) {
+            return null;
+        }
+        String endpoint = server.host.trim().toLowerCase(java.util.Locale.US) + ":" + server.port;
+        String identity = endpoint + "\n" + server.rsaPublicKey.trim().replace("\r", "");
+        return Utilities.bytesToHex(Utilities.computeSHA256(identity.getBytes(StandardCharsets.UTF_8))) + "_";
+    }
+
+    private static SharedPreferences preferences() {
+        return ApplicationLoader.applicationContext.getSharedPreferences(SCOPED_FILE, Context.MODE_PRIVATE);
+    }
+
+
+    public static ArrayList<TLRPC.TL_auth_loggedOut> getSavedLogOutTokens(String scope) {
+        if (scope == null) return null;
+        SharedPreferences preferences = preferences();
+        int count = Math.min(LIMIT, preferences.getInt(scope + "logout_count", 0));
 
         if (count == 0) {
             return null;
@@ -23,41 +44,45 @@ public class AuthTokensHelper {
 
         ArrayList<TLRPC.TL_auth_loggedOut> tokens = new ArrayList<>();
         for (int i = 0; i < count; i++) {
-            String value = preferences.getString("log_out_token_" + i, "");
-            SerializedData serializedData = new SerializedData(Utilities.hexToBytes(value));
-            TLRPC.TL_auth_loggedOut token = TLRPC.TL_auth_loggedOut.TLdeserialize(serializedData, serializedData.readInt32(true), true);
-            if (token != null) {
-                tokens.add(token);
+            String value = preferences.getString(scope + "log_out_token_" + i, "");
+            try {
+                SerializedData serializedData = new SerializedData(Utilities.hexToBytes(value));
+                TLRPC.TL_auth_loggedOut token = TLRPC.TL_auth_loggedOut.TLdeserialize(serializedData, serializedData.readInt32(true), true);
+                if (token != null && token.future_auth_token != null) tokens.add(token);
+            } catch (RuntimeException ignored) {
+                // A damaged optional re-login receipt must not block code login.
             }
         }
 
         return tokens;
     }
 
-    public static void saveLogOutTokens(ArrayList<TLRPC.TL_auth_loggedOut> tokens) {
-        SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences("saved_tokens", Context.MODE_PRIVATE);
+    private static void saveLogOutTokens(String scope, ArrayList<TLRPC.TL_auth_loggedOut> tokens) {
+        if (scope == null) return;
+        SharedPreferences preferences = preferences();
         ArrayList<TLRPC.TL_auth_loggedOut> activeTokens = new ArrayList<>();
-        preferences.edit().clear().apply();
-        int date = (int) (System.currentTimeMillis() / 1000L);
-        for (int i = 0; i < Math.min(20, tokens.size()); i++) {
+        SharedPreferences.Editor editor = preferences.edit();
+        for (int i = tokens.size(); i < LIMIT; i++) {
+            editor.remove(scope + "log_out_token_" + i);
+        }
+        for (int i = 0; i < Math.min(LIMIT, tokens.size()); i++) {
             activeTokens.add(tokens.get(i));
         }
-        if (activeTokens.size() > 0) {
-            SharedPreferences.Editor editor = preferences.edit();
-            editor.putInt("count", activeTokens.size());
+        editor.putInt(scope + "logout_count", activeTokens.size());
+        if (!activeTokens.isEmpty()) {
             for (int i = 0; i < activeTokens.size(); i++) {
                 SerializedData data = new SerializedData(activeTokens.get(i).getObjectSize());
                 activeTokens.get(i).serializeToStream(data);
-                editor.putString("log_out_token_" + i, Utilities.bytesToHex(data.toByteArray()));
+                editor.putString(scope + "log_out_token_" + i, Utilities.bytesToHex(data.toByteArray()));
             }
-            editor.apply();
-            //   BackupAgent.requestBackup(ApplicationLoader.applicationContext);
         }
+        editor.apply();
     }
 
-    public static ArrayList<TLRPC.TL_auth_authorization> getSavedLogInTokens() {
-        SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences("saved_tokens_login", Context.MODE_PRIVATE);
-        int count = preferences.getInt("count", 0);
+    public static ArrayList<TLRPC.TL_auth_authorization> getSavedLogInTokens(String scope) {
+        if (scope == null) return null;
+        SharedPreferences preferences = preferences();
+        int count = Math.min(LIMIT, preferences.getInt(scope + "login_count", 0));
 
         if (count == 0) {
             return null;
@@ -65,7 +90,7 @@ public class AuthTokensHelper {
 
         ArrayList<TLRPC.TL_auth_authorization> tokens = new ArrayList<>();
         for (int i = 0; i < count; i++) {
-            String value = preferences.getString("log_in_token_" + i, "");
+            String value = preferences.getString(scope + "log_in_token_" + i, "");
             try {
                 SerializedData serializedData = new SerializedData(Utilities.hexToBytes(value));
                 TLRPC.auth_Authorization token = TLRPC.auth_Authorization.TLdeserialize(serializedData, serializedData.readInt32(true), true);
@@ -80,48 +105,48 @@ public class AuthTokensHelper {
         return tokens;
     }
 
-    public static void saveLogInToken(TLRPC.TL_auth_authorization token) {
-        if (BuildVars.DEBUG_VERSION) {
-            FileLog.d("saveLogInToken " + new String(token.future_auth_token, StandardCharsets.UTF_8));
-        }
-        ArrayList<TLRPC.TL_auth_authorization> tokens = getSavedLogInTokens();
+    public static synchronized void saveLogInToken(String scope, TLRPC.TL_auth_authorization token) {
+        if (scope == null || token == null || token.future_auth_token == null) return;
+        ArrayList<TLRPC.TL_auth_authorization> tokens = getSavedLogInTokens(scope);
         if (tokens == null) {
             tokens = new ArrayList<>();
         }
         tokens.add(0, token);
-        saveLogInTokens(tokens);
+        saveLogInTokens(scope, tokens);
     }
 
-    private static void saveLogInTokens(ArrayList<TLRPC.TL_auth_authorization> tokens) {
-        SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences("saved_tokens_login", Context.MODE_PRIVATE);
+    private static void saveLogInTokens(String scope, ArrayList<TLRPC.TL_auth_authorization> tokens) {
+        if (scope == null) return;
+        SharedPreferences preferences = preferences();
         ArrayList<TLRPC.TL_auth_authorization> activeTokens = new ArrayList<>();
-        preferences.edit().clear().apply();
-        for (int i = 0; i < Math.min(20, tokens.size()); i++) {
+        SharedPreferences.Editor editor = preferences.edit();
+        for (int i = tokens.size(); i < LIMIT; i++) {
+            editor.remove(scope + "log_in_token_" + i);
+        }
+        for (int i = 0; i < Math.min(LIMIT, tokens.size()); i++) {
             activeTokens.add(tokens.get(i));
         }
-        if (activeTokens.size() > 0) {
-            SharedPreferences.Editor editor = preferences.edit();
-            editor.putInt("count", activeTokens.size());
+        editor.putInt(scope + "login_count", activeTokens.size());
+        if (!activeTokens.isEmpty()) {
             for (int i = 0; i < activeTokens.size(); i++) {
                 SerializedData data = new SerializedData(activeTokens.get(i).getObjectSize());
                 activeTokens.get(i).serializeToStream(data);
-                editor.putString("log_in_token_" + i, Utilities.bytesToHex(data.toByteArray()));
+                editor.putString(scope + "log_in_token_" + i, Utilities.bytesToHex(data.toByteArray()));
             }
-            editor.apply();
-            BackupAgent.requestBackup();
         }
+        editor.apply();
     }
 
-    public static void addLogOutToken(TLRPC.TL_auth_loggedOut response) {
-        SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences("saved_tokens", Context.MODE_PRIVATE);
-        int count = preferences.getInt("count", 0);
-        SerializedData data = new SerializedData(response.getObjectSize());
-        response.serializeToStream(data);
-        preferences.edit().putString("log_out_token_" + count, Utilities.bytesToHex(data.toByteArray())).putInt("count", count + 1).apply();
-        BackupAgent.requestBackup();
+    public static synchronized void addLogOutToken(String scope, TLRPC.TL_auth_loggedOut response) {
+        if (scope == null || response == null || response.future_auth_token == null) return;
+        ArrayList<TLRPC.TL_auth_loggedOut> tokens = getSavedLogOutTokens(scope);
+        if (tokens == null) tokens = new ArrayList<>();
+        tokens.add(0, response);
+        saveLogOutTokens(scope, tokens);
     }
 
-    public static void clearLogInTokens() {
+    public static synchronized void clearLogInTokens() {
+        preferences().edit().clear().apply();
         ApplicationLoader.applicationContext.getSharedPreferences("saved_tokens_login", Context.MODE_PRIVATE).edit().clear().apply();
         ApplicationLoader.applicationContext.getSharedPreferences("saved_tokens", Context.MODE_PRIVATE).edit().clear().apply();
     }

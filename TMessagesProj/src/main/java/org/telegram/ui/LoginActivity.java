@@ -547,6 +547,11 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         return this;
     }
 
+    private boolean usesRuiGramNumber() {
+        return activityMode == MODE_LOGIN && !emailSignupEnabled &&
+                !TextUtils.isEmpty(OwpengramServers.serverScopeKeyForAccount(currentAccount));
+    }
+
     private boolean isInCancelAccountDeletionMode() {
         return activityMode == MODE_CANCEL_ACCOUNT_DELETION;
     }
@@ -1720,7 +1725,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         MessagesController.getInstance(currentAccount).checkPeerColors(false);
 
         if (res.future_auth_token != null) {
-            AuthTokensHelper.saveLogInToken(res);
+            AuthTokensHelper.saveLogInToken(AuthTokensHelper.scope(currentAccount), res);
         } else {
             FileLog.d("onAuthSuccess future_auth_token is empty");
         }
@@ -2282,7 +2287,8 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             });
 
             subtitleView = new LinkSpanDrawable.LinksTextView(context);
-            subtitleView.setText(getString(activityMode == MODE_CHANGE_PHONE_NUMBER ? R.string.ChangePhoneHelp : R.string.StartText));
+            subtitleView.setText(getString(usesRuiGramNumber() ? R.string.RuiGramNumberHelp :
+                    activityMode == MODE_CHANGE_PHONE_NUMBER ? R.string.ChangePhoneHelp : R.string.StartText));
             subtitleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
             subtitleView.setGravity(Gravity.CENTER);
             subtitleView.setLineSpacing(dp(2), 1.0f);
@@ -3144,7 +3150,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                         currentDoneType = DONE_TYPE_FLOATING;
                         needShowProgress(0, false);
 
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && AndroidUtilities.isSimAvailable()) {
+                        if (!usesRuiGramNumber() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && AndroidUtilities.isSimAvailable()) {
                             boolean allowCall = getParentActivity().checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED;
                             boolean allowCancelCall = getParentActivity().checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED;
                             boolean allowReadCallLog = Build.VERSION.SDK_INT < Build.VERSION_CODES.P || getParentActivity().checkSelfPermission(Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED;
@@ -3219,7 +3225,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 phoneNumberConfirmView.dismiss();
             }
 
-            boolean simcardAvailable = AndroidUtilities.isSimAvailable();
+            boolean simcardAvailable = !usesRuiGramNumber() && AndroidUtilities.isSimAvailable();
             boolean allowCall = true;
             boolean allowCancelCall = true;
             boolean allowReadCallLog = true;
@@ -3320,12 +3326,13 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             TLRPC.TL_codeSettings settings = new TLRPC.TL_codeSettings();
             settings.allow_flashcall = simcardAvailable && allowCall && allowCancelCall && allowReadCallLog;
             settings.allow_missed_call = simcardAvailable && allowCall;
-            settings.allow_app_hash = settings.allow_firebase = PushListenerController.GooglePushListenerServiceProvider.INSTANCE.hasServices();
+            settings.allow_app_hash = settings.allow_firebase = !usesRuiGramNumber() && PushListenerController.GooglePushListenerServiceProvider.INSTANCE.hasServices();
             if (forceDisableSafetyNet || TextUtils.isEmpty(BuildVars.SAFETYNET_KEY)) {
                 settings.allow_firebase = false;
             }
 
-            ArrayList<TLRPC.TL_auth_authorization> loginTokens = AuthTokensHelper.getSavedLogInTokens();
+            final String tokenScope = AuthTokensHelper.scope(currentAccount);
+            ArrayList<TLRPC.TL_auth_authorization> loginTokens = AuthTokensHelper.getSavedLogInTokens(tokenScope);
             if (loginTokens != null) {
                 for (int i = 0; i < loginTokens.size(); i++) {
                     if (loginTokens.get(i).future_auth_token == null) {
@@ -3334,18 +3341,15 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                     if (settings.logout_tokens == null) {
                         settings.logout_tokens = new ArrayList<>();
                     }
-                    if (BuildVars.DEBUG_VERSION) {
-                        FileLog.d("login token to check " + new String(loginTokens.get(i).future_auth_token, StandardCharsets.UTF_8));
-                    }
                     settings.logout_tokens.add(loginTokens.get(i).future_auth_token);
                     if (settings.logout_tokens.size() >= 20) {
                         break;
                     }
                 }
             }
-            ArrayList<TLRPC.TL_auth_loggedOut> tokens = AuthTokensHelper.getSavedLogOutTokens();
+            ArrayList<TLRPC.TL_auth_loggedOut> tokens = AuthTokensHelper.getSavedLogOutTokens(tokenScope);
             if (tokens != null) {
-                for (int i = 0; i < tokens.size(); i++) {
+                for (int i = 0; i < tokens.size() && (settings.logout_tokens == null || settings.logout_tokens.size() < 20); i++) {
                     if (settings.logout_tokens == null) {
                         settings.logout_tokens = new ArrayList<>();
                     }
@@ -3354,7 +3358,6 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                         break;
                     }
                 }
-                AuthTokensHelper.saveLogOutTokens(tokens);
             }
             if (settings.logout_tokens != null) {
                 settings.flags |= 64;
@@ -3490,7 +3493,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
 
         private boolean numberFilled;
         public void fillNumber() {
-            if (numberFilled || activityMode != MODE_LOGIN) {
+            if (numberFilled || activityMode != MODE_LOGIN || usesRuiGramNumber()) {
                 return;
             }
             try {
@@ -3675,6 +3678,10 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         // Automatic sign-in on the phone page: Firebase PNV when the server allows it,
         // the SIM supports it and the user agrees; otherwise (or when it fails) a passkey.
         private void requestFpnv() {
+            if (usesRuiGramNumber()) {
+                requestPasskey(false);
+                return;
+            }
             if (activityMode != MODE_LOGIN || requestedFpnv || fpnvDestroyed) {
                 return;
             }
@@ -3899,7 +3906,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
 
         @Override
         public String getHeaderName() {
-            return getString("YourPhone", R.string.YourPhone);
+            return usesRuiGramNumber() ? getString(R.string.RuiGramNumber) : getString("YourPhone", R.string.YourPhone);
         }
 
         @Override
@@ -4187,7 +4194,8 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                     blueImageView.setTranslationY(-AndroidUtilities.dp(24));
                 }
                 frameLayout.addView(blueImageView, LayoutHelper.createFrame(size, size, Gravity.LEFT | Gravity.TOP, 0, 0, 0, currentType == AUTH_TYPE_MESSAGE && !AndroidUtilities.isSmallScreen() ? -AndroidUtilities.dp(16) : 0));
-                titleTextView.setText(overrideTitle != null ? overrideTitle : getString(currentType == AUTH_TYPE_MESSAGE ? R.string.SentAppCodeTitle : R.string.SentSmsCodeTitle));
+                titleTextView.setText(overrideTitle != null ? overrideTitle : getString(usesRuiGramNumber() ? R.string.RuiGramCode :
+                        currentType == AUTH_TYPE_MESSAGE ? R.string.SentAppCodeTitle : R.string.SentSmsCodeTitle));
                 addView(titleTextView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 18, 0, 0));
                 int sideMargin = currentType == AUTH_TYPE_FRAGMENT_SMS ? 16 : 0;
                 addView(confirmTextView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL | Gravity.TOP, sideMargin, 17, sideMargin, 0));
@@ -4762,7 +4770,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             waitingForEvent = true;
             if (currentType == AUTH_TYPE_FRAGMENT_SMS) {
                 NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.didReceiveSmsCode);
-            } else if (currentType == AUTH_TYPE_SMS) {
+            } else if (currentType == AUTH_TYPE_SMS && !usesRuiGramNumber()) {
                 AndroidUtilities.setWaitingForSms(true);
                 NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.didReceiveSmsCode);
             } else if (currentType == AUTH_TYPE_FLASH_CALL) {
@@ -4855,7 +4863,9 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 }
                 str = spanned;
             } else {
-                if (currentType == AUTH_TYPE_MESSAGE) {
+                if (usesRuiGramNumber() && (currentType == AUTH_TYPE_MESSAGE || currentType == AUTH_TYPE_SMS)) {
+                    str = getString(R.string.RuiGramCodeHelp);
+                } else if (currentType == AUTH_TYPE_MESSAGE) {
                     str = AndroidUtilities.replaceTags(LocaleController.formatString("SentAppCodeWithPhone", R.string.SentAppCodeWithPhone, LocaleController.addNbsp(number)));
                 } else if (currentType == AUTH_TYPE_SMS) {
                     str = AndroidUtilities.replaceTags(LocaleController.formatString("SentSmsCode", R.string.SentSmsCode, LocaleController.addNbsp(number)));

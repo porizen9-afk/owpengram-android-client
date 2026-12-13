@@ -145,7 +145,7 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
                 LocaleController.getString(R.string.Page6Title)
         };
         messages = new String[]{
-                LocaleController.getString(R.string.Page1Message),
+                LocaleController.getString(R.string.RuiGramWelcome),
                 LocaleController.getString(R.string.Page2Message),
                 LocaleController.getString(R.string.Page3Message),
                 LocaleController.getString(R.string.Page5Message),
@@ -157,9 +157,9 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
 
     @Override
     public View createView(Context context) {
-        // Page 1 title is plain text again; the OwpenGram logo is shown as the big
+        // Page 1 title is plain text again; the RuiGram logo is shown as the big
         // intro image (introLogoView) instead of the Telegram GL animation.
-        titles[0] = LocaleController.getString(R.string.Page1Title);
+        titles[0] = LocaleController.getString(R.string.AppName);
 
 
         actionBar.setAddToContainer(false);
@@ -252,17 +252,17 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
         TextureView textureView = new TextureView(context);
         introTextureView = textureView;
         // Hide the GL surface (and its round logo plate) on page 0, so only the
-        // OwpenGram hexagon logo shows there with no round background behind it.
+        // RuiGram logo shows there with no round background behind it.
         // It fades in as the user swipes to the feature pages (which keep it).
         textureView.setAlpha(0f);
         frameLayout2.addView(textureView, LayoutHelper.createFrame(ICON_WIDTH_DP, ICON_HEIGHT_DP, Gravity.CENTER));
 
-        // Big OwpenGram logo shown on the first intro page (page 0). The Telegram GL
+        // Big RuiGram logo shown on the first intro page (page 0). The Telegram GL
         // logo is made transparent (see EGLThread.initGL), so this is the only logo
         // visible there. It fades out as the user swipes to the feature pages.
         introLogoView = new ImageView(context);
         introLogoView.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        introLogoView.setImageResource(R.drawable.server_owpengram);
+        introLogoView.setImageResource(R.drawable.ruigram_logo);
         frameLayout2.addView(introLogoView, LayoutHelper.createFrame(ICON_HEIGHT_DP, ICON_HEIGHT_DP, Gravity.CENTER));
         textureView.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
             @Override
@@ -1037,7 +1037,7 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
                 lastButtonColor2 = buttonColor2;
                 startMessagingButtonBackground.setColors(new int[]{buttonColor1, buttonColor2});
             }
-            // OwpenGram: the intro shows the full-colour OwpenGram logo
+            // OwpenGram: the intro shows the full-colour RuiGram logo
             // (introLogoView), not upstream's tinted telegram_logo span, so
             // there is no logo to recolour here.
             fragmentView.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
