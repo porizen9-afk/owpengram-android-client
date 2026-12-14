@@ -10,6 +10,7 @@
     <!--signin view-->
     <string name="RuiGramWelcome">Подключитесь к своему серверу и синхронизируйте чаты на всех устройствах.</string>
     <string name="RuiGramNumber">Ваш номер RuiGram</string>
+    <string name="RuiGramNumberLabel">Номер RuiGram</string>
     <string name="RuiGramNumberHelp">Введите виртуальный номер из RuiGram Auth. SIM-карта не требуется.</string>
     <string name="RuiGramCode">Введите код RuiGram</string>
     <string name="RuiGramCodeHelp">Код придёт в RuiGram Auth или в активный сеанс RuiGram. Никогда не вводите код входа в Telegram.</string>
