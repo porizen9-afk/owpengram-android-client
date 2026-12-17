@@ -215,6 +215,7 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
 
     private final ActionView actionView;
     private final TopView topView;
+    private StarsIntroActivity.StarsBalanceView upgradeBalance;
 
     private final LinearLayout infoLayout;
     private final LinkSpanDrawable.LinksTextView beforeTableTextView;
@@ -3379,6 +3380,33 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
         return infoLayout.getMeasuredHeight();
     }
 
+    private void updateUpgradeBalance() {
+        final float progress = currentPage.at(PAGE_UPGRADE);
+        if (progress <= 0) {
+            if (upgradeBalance != null) {
+                topView.removeView(upgradeBalance);
+                upgradeBalance = null;
+            }
+            return;
+        }
+        if (upgradeBalance == null) {
+            upgradeBalance = new StarsIntroActivity.StarsBalanceView(getContext(), currentAccount, resourcesProvider);
+            upgradeBalance.setBackground(Theme.createRoundRectDrawable(dp(18), Theme.getColor(Theme.key_dialogBackground, resourcesProvider)));
+            ScaleStateListAnimator.apply(upgradeBalance);
+            upgradeBalance.setOnClickListener(v -> {
+                BaseFragment fragment = LaunchActivity.getLastFragment();
+                if (fragment == null || fragment.getCurrentAccount() != currentAccount) return;
+                BaseFragment.BottomSheetParams params = new BaseFragment.BottomSheetParams();
+                params.transitionFromLeft = true;
+                params.allowNestedScroll = false;
+                fragment.showAsSheet(new StarsIntroActivity(), params);
+            });
+            topView.addView(upgradeBalance, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.LEFT, 12, 8, 0, 0));
+        }
+        upgradeBalance.setAlpha(progress);
+        upgradeBalance.setEnabled(currentPage.is(PAGE_UPGRADE));
+    }
+
     private void onSwitchedPage() {
         infoLayout.setAlpha(currentPage.at(PAGE_INFO));
         upgradeLayout.setAlpha(currentPage.at(PAGE_UPGRADE));
@@ -3386,6 +3414,7 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
         craftLayout.setAlpha(currentPage.at(PAGE_CRAFT));
         buttonContainer.setAlpha(1.0f - currentPage.at(PAGE_CRAFTING));
         topView.onSwitchPage(currentPage);
+        updateUpgradeBalance();
         topView.craftView.setVisibility(currentPage.is(PAGE_INFO) && showCraft() ? View.VISIBLE : View.GONE);
         final float actionAlpha = Utilities.clamp01(AndroidUtilities.ilerp(container.top() - actionView.getHeight(), 0, dp(32)));
         actionView.setAlpha(currentPage.at(PAGE_INFO) * actionAlpha);

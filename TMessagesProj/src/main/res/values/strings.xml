@@ -1919,7 +1919,7 @@
     <string name="ALongTimeAgo">last seen a long time ago</string>
     <string name="NewMessageTitle">New Message</string>
     <string name="InviteFriendsHelp">Select contacts to invite them to RuiGram</string>
-    <string name="InviteToTelegram">INVITE TO OWPENGRAM</string>
+    <string name="InviteToTelegram">INVITE TO RUIGRAM</string>
     <string name="ShareTelegram2">Share RuiGram</string>
     <string name="UpdateContactsTitle">Update contacts?</string>
     <string name="UpdateContactsMessage">RuiGram has detected many unsynced contacts, would you like to sync them now? Choose \'OK\' if you\'re using your own device, SIM card and Google account.</string>
@@ -9481,7 +9481,7 @@
     <string name="Gift2StatusNonUnique">Non-Unique</string>
     <string name="Gift2StatusUpgrade">upgrade</string>
     <string name="Gift2UpgradeTitle">Upgrade Gift</string>
-    <string name="Gift2UpgradeText">Turn your gift into a unique collectible that you can transfer or auction.</string>
+    <string name="Gift2UpgradeText">Turn your gift into a numbered RuiGram collectible.</string>
     <string name="Gift2PrepayUpgradeTitle">Make Unique</string>
     <string name="Gift2PrepayUpgradeText">Let %s turn your gift into a unique collectible.</string>
     <string name="Gift2UpgradeFeature1Title">Unique</string>
@@ -9494,9 +9494,9 @@
     <string name="Gift2UpgradeFeature2TextLearn">The recipient will be able to send the gift to anyone on RuiGram.</string>
     <string name="Gift2UpgradeFeature3Title">Tradable</string>
     <string name="Gift2UpgradeFeatureSoon">SOON</string>
-    <string name="Gift2UpgradeFeature3Text">Sell or auction your gift on third-party NFT marketplaces.</string>
+    <string name="Gift2UpgradeFeature3Text">List your gift for RuiGram Stars.</string>
     <string name="Gift2PrepayUpgradeFeature3Text">%s will be able to auction the gift on third-party NFT marketplaces.</string>
-    <string name="Gift2UpgradeFeature3TextLearn">The recipient will be able to auction the gift on third-party NFT marketplaces.</string>
+    <string name="Gift2UpgradeFeature3TextLearn">The recipient can list the gift for RuiGram Stars.</string>
     <string name="Gift2WearTitle">Wear %s</string>
     <string name="Gift2WearSubtitle">and get these benefits</string>
     <string name="Gift2WearFeature1Title">Radiant Badge</string>
@@ -10321,9 +10321,9 @@
     <string name="ProfileButtonUnmute">Unmute</string>
     <string name="GiftValue2">Value</string>
     <string name="GiftValue2LearnMore">learn more</string>
-    <string name="GiftValueAverage">This is average sale price of **%s** on RuiGram and Fragment over the past month.</string>
-    <string name="GiftValueLastFragment">This is the price at which **%s** was last sold on Fragment.</string>
-    <string name="GiftValueLastTelegram">This is the price at which **%s** was last sold on RuiGram.</string>
+    <string name="GiftValueAverage">Estimated value of **%s** in RuiGram.</string>
+    <string name="GiftValueLastFragment">Estimated value of **%s** in RuiGram.</string>
+    <string name="GiftValueLastTelegram">Estimated value of **%s** in RuiGram.</string>
     <string name="GiftValueInitialSale">Initial Sale</string>
     <string name="GiftValueInitialPrice">Initial Price</string>
     <string name="GiftValueLastSale">Last Sale</string>
